@@ -35,6 +35,8 @@ Liga o **Hotspot Móvel do Windows automaticamente** assim que você entra no PC
 
 > **Aviso do SmartScreen:** como o `.exe` não é assinado digitalmente, o Windows pode mostrar "O Windows protegeu o computador". Clique em **Mais informações → Executar assim mesmo**. Se preferir, compile você mesmo a partir do código (veja abaixo).
 
+> ⚠️ **Controle Inteligente de Aplicativos (Smart App Control):** se ele estiver **Ativado** no seu Windows 11, o executável sem assinatura é **bloqueado sem aviso**, inclusive na inicialização. Veja [abaixo](#controle-inteligente-de-aplicativos-smart-app-control).
+
 Pronto: a partir de agora, sempre que você entrar no Windows, o hotspot liga sozinho.
 
 ### O ícone não aparece?
@@ -60,6 +62,30 @@ O app grava um log em **`log.txt`**, na mesma pasta do `.exe`. Ele registra a ho
 - **"sem conexão com a internet"**: o hotspot do Windows precisa de uma conexão para compartilhar. O app espera e tenta de novo sozinho.
 - **"tarefa de logon nao encontrada"**: rode `Ativar inicializacao rapida.cmd` de novo. O menu do ícone também mostra a opção *Ativar inicialização rápida* enquanto a tarefa não existir.
 - **Hotspot desliga sozinho quando ninguém está conectado**: é a economia de energia do Windows. O app religa automaticamente. Se quiser, desative em *Configurações → Hotspot Móvel → Economia de energia*.
+
+## Controle Inteligente de Aplicativos (Smart App Control)
+
+O Windows 11 começa com o Controle Inteligente de Aplicativos em modo *avaliação* e, depois de um tempo, pode passar sozinho para **Ativado**. A partir daí, ele bloqueia qualquer executável **sem assinatura digital** de uma autoridade certificadora confiável, e o HotspotTray para de abrir sem mostrar erro.
+
+**Como saber se é isso:** o ícone some e o `log.txt` não registra mais nenhuma linha `iniciado`. No *Visualizador de Eventos*, em *Logs de Aplicativos e Serviços → Microsoft → Windows → CodeIntegrity → Operational*, aparecem eventos **3033/3077** citando `HotspotTray.exe`. Pelo terminal:
+
+```bash
+powershell -Command "Get-WinEvent -LogName 'Microsoft-Windows-CodeIntegrity/Operational' -MaxEvents 200 | Where-Object { $_.Message -match 'HotspotTray' } | Select-Object -First 3 TimeCreated,Id"
+```
+
+**Soluções:**
+
+1. **Usar um executável assinado** (recomendado). Compile com um certificado de assinatura de código de uma autoridade do *Microsoft Trusted Root Program*, instalado em *Certificados – Usuário Atual → Pessoal*:
+   ```bash
+   powershell -ExecutionPolicy Bypass -File .\build.ps1 -CertThumbprint SUA_IMPRESSAO_DIGITAL
+   ```
+   O script assina o `.exe` e os `.ps1` com SHA-256 e carimbo de tempo (por padrão `http://time.certum.pl`; troque com `-TimestampServer`). Para descobrir a impressão digital do certificado:
+   ```bash
+   powershell -Command "Get-ChildItem Cert:\CurrentUser\My -CodeSigningCert | Format-List Subject,Thumbprint,NotAfter"
+   ```
+   > Certificados autoassinados **não** funcionam: o Controle Inteligente só aceita autoridades reconhecidas pela Microsoft.
+
+2. **Desativar o Controle Inteligente de Aplicativos** em *Segurança do Windows → Controle de aplicativos e navegador → Configurações do Controle Inteligente de Aplicativos*. Atenção: **depois de desativado, ele só volta reinstalando o Windows.**
 
 ## Desinstalar
 
@@ -104,6 +130,6 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 | Arquivo | Para que serve |
 |---|---|
 | `Program.cs` | Todo o código do app |
-| `build.ps1` | Compila o `.exe` |
+| `build.ps1` | Compila o `.exe` e, com `-CertThumbprint`, assina o `.exe` e os scripts |
 | `install.ps1` | Instala, registra a inicialização ou desinstala (`-Uninstall`) |
 | `Ativar inicializacao rapida.cmd` | Registra a tarefa de logon (pede UAC) e abre o app |
